@@ -1,0 +1,21 @@
+# Environment & Secrets
+.env
+frontend/.env
+*.env.local
+
+# Node / Nuxt
+node_modules/
+.nuxt/
+.output/
+dist/
+
+# Java / Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDEs & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
