@@ -22,3 +22,7 @@ Thumbs.db
 
 # Local AI Agent definitions
 .github/agents/
+
+# VS Code Java compiled output
+bin/
+*.class

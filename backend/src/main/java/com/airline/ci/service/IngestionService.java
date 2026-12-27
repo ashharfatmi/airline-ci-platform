@@ -2,10 +2,10 @@ package com.airline.ci.service;
 
 import com.airline.ci.domain.*;
 import com.airline.ci.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.*;
 import java.time.OffsetDateTime;
@@ -18,40 +18,56 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 public class IngestionService {
     private final RouteRepository routes;
-    private final BookingMetricRepository metrics;
     private final FareObservationRepository fares;
     private final FlightScheduleRepository schedules;
     private final StreamService stream;
     private final AtomicBoolean enabled = new AtomicBoolean(true);
 
     @Autowired
-    public IngestionService(RouteRepository routes, BookingMetricRepository metrics,
-                            FareObservationRepository fares, FlightScheduleRepository schedules, StreamService stream) {
-        this.routes=routes; this.metrics=metrics; this.fares=fares; this.schedules=schedules; this.stream=stream;
+    public IngestionService(RouteRepository routes,
+            FareObservationRepository fares,
+            FlightScheduleRepository schedules,
+            StreamService stream) {
+        this.routes = routes;
+        this.fares = fares;
+        this.schedules = schedules;
+        this.stream = stream;
     }
 
-    public IngestionService(RouteRepository routes, BookingMetricRepository metrics,
-                            FareObservationRepository fares, StreamService stream) {
-        this(routes, metrics, fares, null, stream);
+    // Kept for backward compatibility with existing unit tests
+    public IngestionService(RouteRepository routes,
+            BookingMetricRepository unusedMetrics,
+            FareObservationRepository fares,
+            StreamService stream) {
+        this(routes, fares, null, stream);
     }
-    public boolean isEnabled(){return enabled.get();}
-    public void setEnabled(boolean value){enabled.set(value);}
 
-    @Scheduled(fixedRate=15000)
+    public boolean isEnabled() {
+        return enabled.get();
+    }
+
+    public void setEnabled(boolean value) {
+        enabled.set(value);
+    }
+
+    @Scheduled(fixedRate = 15000)
     @Transactional
     public void ingest() {
-        if (!enabled.get()) return;
-        OffsetDateTime now=OffsetDateTime.now();
+        if (!enabled.get())
+            return;
+        OffsetDateTime now = OffsetDateTime.now();
         List<Map<String, Object>> scheduleUpdates = new ArrayList<>();
         for (Route route : routes.findAll()) {
-            if (!route.isActive()) continue;
+            if (!route.isActive())
+                continue;
             RandomLike random = new RandomLike(route.getId() ^ now.toEpochSecond());
-            BigDecimal fare=BigDecimal.valueOf(220+random.next(160)).setScale(2,RoundingMode.HALF_UP);
+            BigDecimal fare = BigDecimal.valueOf(220 + random.next(160)).setScale(2, RoundingMode.HALF_UP);
             int routeSeatsRemaining = random.next(80);
 
             if (schedules != null) {
-                List<FlightSchedule> upcoming = schedules.findByRouteIdAndDepartureUtcAfterAndSeatsAvailableGreaterThanOrderByDepartureUtcAsc(
-                        route.getId(), now, 1);
+                List<FlightSchedule> upcoming = schedules
+                        .findByRouteIdAndDepartureUtcAfterAndSeatsAvailableGreaterThanOrderByDepartureUtcAsc(
+                                route.getId(), now, 1);
                 if (!upcoming.isEmpty()) {
                     FlightSchedule schedule = upcoming.get(0);
                     int decrement = 1 + random.next(3);
@@ -84,8 +100,8 @@ public class IngestionService {
                     scheduleUpdates.add(scheduleUpdate);
                 }
             }
-            BigDecimal yieldAmount=fare.divide(BigDecimal.valueOf(12),2,RoundingMode.HALF_UP);
-            fares.save(new FareObservation(route,now,"ECONOMY","USD",fare,yieldAmount, routeSeatsRemaining));
+            BigDecimal yieldAmount = fare.divide(BigDecimal.valueOf(12), 2, RoundingMode.HALF_UP);
+            fares.save(new FareObservation(route, now, "ECONOMY", "USD", fare, yieldAmount, routeSeatsRemaining));
         }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("type", "fare-ingestion");
@@ -94,9 +110,17 @@ public class IngestionService {
         payload.put("schedules", scheduleUpdates);
         stream.publish(payload);
     }
+
     private static class RandomLike {
         private long state;
-        RandomLike(long state){this.state=state==0?1:state;}
-        int next(int bound){state=(state*1103515245L+12345L)&0x7fffffffL;return (int)(state%bound);}
+
+        RandomLike(long state) {
+            this.state = state == 0 ? 1 : state;
+        }
+
+        int next(int bound) {
+            state = (state * 1103515245L + 12345L) & 0x7fffffffL;
+            return (int) (state % bound);
+        }
     }
 }
