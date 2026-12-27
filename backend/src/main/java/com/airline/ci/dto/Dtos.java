@@ -5,6 +5,8 @@ import java.time.*;
 import java.util.*;
 
 public class Dtos {
+    public record FlightScheduleDto(Long id,Long routeId,String flightNumber,OffsetDateTime departureUtc,
+                                    OffsetDateTime arrivalUtc,long durationMinutes,int seatsAvailable,String inventoryStatus){}
     public record RouteDto(Long id,String origin,String destination,boolean active){}
     public record AnalyticsSummary(int seats,int passengers,BigDecimal loadFactor,BigDecimal revenue,BigDecimal yieldAmount){}
     public record LoadFactorRow(LocalDate periodStart,int seats,int passengers,BigDecimal loadFactor,BigDecimal revenue){}

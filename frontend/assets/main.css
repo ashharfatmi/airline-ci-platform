@@ -234,6 +234,51 @@ body {
     margin-right: 5px
 }
 
+.schedule-section {
+    margin-bottom: 14px
+}
+
+.schedule-kpis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 12px
+}
+
+.schedule-kpis article {
+    background: #f8fafc;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 12px 14px;
+    display: grid;
+    gap: 5px
+}
+
+.schedule-kpis article span {
+    color: #667085;
+    font-size: 11px
+}
+
+.schedule-kpis article strong {
+    font-size: 21px
+}
+
+.schedule-kpis article small {
+    color: #98a2b3;
+    font-size: 10px
+}
+
+.schedule-kpis article small i {
+    color: #2f6fed;
+    margin-right: 5px
+}
+
+.schedule-loading {
+    height: 180px;
+    display: grid;
+    place-items: center
+}
+
 .grid-2 {
     display: grid;
     grid-template-columns: minmax(0, 1.4fr) minmax(320px, .9fr);
@@ -476,6 +521,10 @@ body {
     }
 
     .kpis, .grid-kpi-chart .fare-kpis {
+        grid-template-columns: 1fr
+    }
+
+    .schedule-kpis {
         grid-template-columns: 1fr
     }
 

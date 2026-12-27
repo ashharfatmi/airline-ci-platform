@@ -5,9 +5,13 @@ import com.airline.ci.repository.*;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.*;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -16,12 +20,19 @@ public class IngestionService {
     private final RouteRepository routes;
     private final BookingMetricRepository metrics;
     private final FareObservationRepository fares;
+    private final FlightScheduleRepository schedules;
     private final StreamService stream;
     private final AtomicBoolean enabled = new AtomicBoolean(true);
 
+    @Autowired
+    public IngestionService(RouteRepository routes, BookingMetricRepository metrics,
+                            FareObservationRepository fares, FlightScheduleRepository schedules, StreamService stream) {
+        this.routes=routes; this.metrics=metrics; this.fares=fares; this.schedules=schedules; this.stream=stream;
+    }
+
     public IngestionService(RouteRepository routes, BookingMetricRepository metrics,
                             FareObservationRepository fares, StreamService stream) {
-        this.routes=routes; this.metrics=metrics; this.fares=fares; this.stream=stream;
+        this(routes, metrics, fares, null, stream);
     }
     public boolean isEnabled(){return enabled.get();}
     public void setEnabled(boolean value){enabled.set(value);}
@@ -31,14 +42,57 @@ public class IngestionService {
     public void ingest() {
         if (!enabled.get()) return;
         OffsetDateTime now=OffsetDateTime.now();
+        List<Map<String, Object>> scheduleUpdates = new ArrayList<>();
         for (Route route : routes.findAll()) {
             if (!route.isActive()) continue;
             RandomLike random = new RandomLike(route.getId() ^ now.toEpochSecond());
             BigDecimal fare=BigDecimal.valueOf(220+random.next(160)).setScale(2,RoundingMode.HALF_UP);
+            int routeSeatsRemaining = random.next(80);
+
+            if (schedules != null) {
+                List<FlightSchedule> upcoming = schedules.findByRouteIdAndDepartureUtcAfterAndSeatsAvailableGreaterThanOrderByDepartureUtcAsc(
+                        route.getId(), now, 1);
+                if (!upcoming.isEmpty()) {
+                    FlightSchedule schedule = upcoming.get(0);
+                    int decrement = 1 + random.next(3);
+                    schedule.decrementSeats(decrement);
+                    schedules.save(schedule);
+                    routeSeatsRemaining = schedule.getSeatsAvailable();
+
+                    String scarcityTier;
+                    BigDecimal surgePercent = BigDecimal.ZERO;
+                    if (routeSeatsRemaining < 15) {
+                        scarcityTier = "CRITICAL";
+                        surgePercent = BigDecimal.valueOf(18 + random.next(11));
+                    } else if (routeSeatsRemaining < 25) {
+                        scarcityTier = "LOW";
+                        surgePercent = BigDecimal.valueOf(8 + random.next(8));
+                    } else {
+                        scarcityTier = "NORMAL";
+                    }
+                    BigDecimal multiplier = BigDecimal.ONE.add(
+                            surgePercent.divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP));
+                    fare = fare.multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
+
+                    Map<String, Object> scheduleUpdate = new LinkedHashMap<>();
+                    scheduleUpdate.put("routeId", route.getId());
+                    scheduleUpdate.put("flightScheduleId", schedule.getId());
+                    scheduleUpdate.put("flightNumber", schedule.getFlightNumber());
+                    scheduleUpdate.put("seatsAvailable", schedule.getSeatsAvailable());
+                    scheduleUpdate.put("scarcityTier", scarcityTier);
+                    scheduleUpdate.put("status", "SIMULATION");
+                    scheduleUpdates.add(scheduleUpdate);
+                }
+            }
             BigDecimal yieldAmount=fare.divide(BigDecimal.valueOf(12),2,RoundingMode.HALF_UP);
-            fares.save(new FareObservation(route,now,"ECONOMY","USD",fare,yieldAmount, random.next(80)));
+            fares.save(new FareObservation(route,now,"ECONOMY","USD",fare,yieldAmount, routeSeatsRemaining));
         }
-        stream.publish(Map.of("type","fare-ingestion","status","SIMULATION","timestamp",now.toString()));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("type", "fare-ingestion");
+        payload.put("status", "SIMULATION");
+        payload.put("timestamp", now.toString());
+        payload.put("schedules", scheduleUpdates);
+        stream.publish(payload);
     }
     private static class RandomLike {
         private long state;

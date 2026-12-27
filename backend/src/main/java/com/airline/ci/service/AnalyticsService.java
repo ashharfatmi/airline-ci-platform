@@ -17,9 +17,15 @@ public class AnalyticsService {
     private final RouteRepository routes;
     private final BookingMetricRepository metrics;
     private final FareObservationRepository fares;
+    private final FlightScheduleRepository schedules;
 
     public AnalyticsService(RouteRepository routes, BookingMetricRepository metrics, FareObservationRepository fares){
-        this.routes=routes;this.metrics=metrics;this.fares=fares;
+        this(routes, metrics, fares, null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public AnalyticsService(RouteRepository routes, BookingMetricRepository metrics, FareObservationRepository fares,
+                            FlightScheduleRepository schedules){
+        this.routes=routes;this.metrics=metrics;this.fares=fares;this.schedules=schedules;
     }
     public Page<RouteDto> routes(boolean activeOnly,Pageable pageable){
         Page<Route> page=activeOnly?routes.findByActiveTrue(pageable):routes.findAll(pageable);
@@ -63,6 +69,40 @@ public class AnalyticsService {
         return fares.findFirstByRouteIdAndCabinIgnoreCaseOrderByObservedAtDesc(routeId,cabin==null?"ECONOMY":cabin)
                 .map(f->Map.<String,Object>of("observation",new FareDto(f.getId(),f.getObservedAt(),f.getCabin(),f.getCurrency(),f.getAverageFare(),f.getYieldAmount(),f.getSeatsRemaining(),f.getSourceLabel()),"label","SIMULATION - Not real market data"))
                 .orElseGet(()->Map.of("observation",Collections.emptyMap(),"label","SIMULATION - Not real market data"));
+    }
+    public List<com.airline.ci.dto.FlightScheduleDto> schedules(long routeId){
+        requireRoute(routeId);
+        if(schedules==null) throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Flight schedule repository unavailable");
+        return schedules.findByRouteIdOrderByDepartureUtcAsc(routeId).stream().map(f->{
+            long duration=java.time.temporal.ChronoUnit.MINUTES.between(f.getDepartureUtc(),f.getArrivalUtc());
+            int seats=f.getSeatsAvailable();
+            String status=inventoryStatus(seats);
+            return new com.airline.ci.dto.FlightScheduleDto(
+                    f.getId(),f.getRoute().getId(),f.getFlightNumber(),f.getDepartureUtc(),f.getArrivalUtc(),
+                    duration,seats,status);
+        }).toList();
+    }
+    public List<com.airline.ci.dto.FlightScheduleDto> resetSchedules(long routeId){
+        requireRoute(routeId);
+        if(schedules==null) throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Flight schedule repository unavailable");
+        OffsetDateTime now=OffsetDateTime.now();
+        java.util.Random random=new java.util.Random();
+        List<FlightSchedule> upcoming=schedules.findByRouteIdAndDepartureUtcAfterOrderByDepartureUtcAsc(routeId,now);
+        for(FlightSchedule schedule:upcoming){
+            schedule.resetSeats(45+random.nextInt(21));
+        }
+        schedules.saveAll(upcoming);
+        return upcoming.stream().map(f->{
+            long duration=java.time.temporal.ChronoUnit.MINUTES.between(f.getDepartureUtc(),f.getArrivalUtc());
+            return new com.airline.ci.dto.FlightScheduleDto(
+                    f.getId(),f.getRoute().getId(),f.getFlightNumber(),f.getDepartureUtc(),f.getArrivalUtc(),
+                    duration,f.getSeatsAvailable(),inventoryStatus(f.getSeatsAvailable()));
+        }).toList();
+    }
+    public static String inventoryStatus(int seatsAvailable){
+        if(seatsAvailable<25) return "LOW";
+        if(seatsAvailable<=45) return "MODERATE";
+        return "HEALTHY";
     }
     private void validateRange(LocalDate from,LocalDate to){
         if(from==null||to==null||to.isBefore(from)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid date range");

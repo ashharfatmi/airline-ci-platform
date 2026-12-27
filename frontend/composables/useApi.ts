@@ -1,5 +1,18 @@
 export interface PageRoute { id: number; origin: string; destination: string; active: boolean }
 
+export type InventoryStatus = 'LOW' | 'MODERATE' | 'HEALTHY'
+
+export interface FlightSchedule {
+  id: number
+  routeId: number
+  flightNumber: string
+  departureUtc: string
+  arrivalUtc: string
+  durationMinutes: number
+  seatsAvailable: number
+  inventoryStatus: InventoryStatus
+}
+
 export function useApi() {
   const auth = useAuthStore()
   const config = useRuntimeConfig()
@@ -23,5 +36,9 @@ export function useApi() {
     }
     return response.json()
   }
-  return { request }
+  async function fetchRouteSchedules(routeId: number): Promise<FlightSchedule[]> {
+    return request<FlightSchedule[]>(`/routes/${routeId}/schedules`)
+  }
+
+  return { request, fetchRouteSchedules }
 }

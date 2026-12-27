@@ -5,6 +5,12 @@ interface FareObservation { observedAt: string; averageFare: number; yieldAmount
 interface PagedRoutes { content: RouteRow[] }
 interface FarePage { content: FareObservation[] }
 interface LatestFare { observation: FareObservation | null }
+interface SimulationRun { status: string }
+interface CommercialScheduleUpdate {
+  routeId?: number
+  scarcityTier?: 'NORMAL' | 'LOW' | 'CRITICAL'
+}
+interface CommercialUpdatePayload { schedules?: CommercialScheduleUpdate[] }
 
 const auth = useAuthStore()
 const api = useApi()
@@ -20,6 +26,7 @@ const loading = ref(false)
 const starting = ref(false)
 const runStatus = ref('')
 const error = ref('')
+const scarcityTier = ref<'NORMAL' | 'LOW' | 'CRITICAL'>('NORMAL')
 let streamController: AbortController | null = null
 
 async function load() {
@@ -28,7 +35,7 @@ async function load() {
     const page = await api.request<PagedRoutes>('/routes'); routes.value = page.content || []
     if (!routeId.value && routes.value.length) routeId.value = routes.value[0]?.id
     await refreshData()
-  } catch (e: any) { error.value = e.message }
+  } catch (e: unknown) { error.value = e instanceof Error ? e.message : 'Unable to load fare and yield data' }
   finally { loading.value = false }
 }
 async function refreshData() {
@@ -41,19 +48,19 @@ async function refreshData() {
     ])
     latest.value = l.observation ?? undefined
     rows.value = h.content || []
-  } catch (e: any) { error.value = e.message }
+  } catch (e: unknown) { error.value = e instanceof Error ? e.message : 'Unable to refresh fare and yield data' }
   finally { loading.value = false }
 }
 async function start() {
   starting.value = true; runStatus.value = 'PENDING'; error.value = ''
   try {
-    const run = await api.request<any>('/simulations/fare-yield', {
+    const run = await api.request<SimulationRun>('/simulations/fare-yield', {
       method: 'POST',
       body: JSON.stringify({ routeId: routeId.value, cabin: cabin.value, intervalSeconds: interval.value, observationCount: count.value, baseFare: baseFare.value, currency: 'USD', seed: 42 })
     })
     runStatus.value = run.status
     await refreshData()
-  } catch (e: any) { error.value = e.message; runStatus.value = 'FAILED' }
+  } catch (e: unknown) { error.value = e instanceof Error ? e.message : 'Unable to start simulation'; runStatus.value = 'FAILED' }
   finally { starting.value = false }
 }
 const chartData = computed(() => ({
@@ -82,6 +89,21 @@ onMounted(async () => {
         const blocks = buffer.split('\n\n')
         buffer = blocks.pop() || ''
         if (blocks.some(block => block.includes('event: commercial-update') || block.includes('data:'))) {
+          for (const block of blocks) {
+            if (!block.includes('event: commercial-update')) continue
+            const dataLine = block.split(/\r?\n/).find(line => line.startsWith('data:'))
+            if (!dataLine) continue
+            try {
+              const payload = JSON.parse(dataLine.slice(5).trimStart()) as unknown
+              if (typeof payload !== 'object' || payload === null) continue
+              const update = (payload as CommercialUpdatePayload).schedules?.find(
+                (schedule: CommercialScheduleUpdate) => schedule.routeId === routeId.value,
+              )
+              if (update?.scarcityTier) scarcityTier.value = update.scarcityTier
+            } catch {
+              // Ignore malformed SSE payloads.
+            }
+          }
           await refreshData()
         }
       }
@@ -101,8 +123,8 @@ onBeforeUnmount(() => streamController?.abort())
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     <section class="grid-kpi-chart">
       <div class="kpis fare-kpis">
-        <article><span>Latest average fare</span><strong>{{ latest?.averageFare ? `$${Number(latest.averageFare).toFixed(2)}` : '—' }}</strong><small>SIMULATION</small></article>
-        <article><span>Latest yield</span><strong>{{ latest?.yieldAmount ? `$${Number(latest.yieldAmount).toFixed(2)}` : '—' }}</strong><small>Fare / 12 segment factor</small></article>
+        <article><span>Latest average fare</span><strong>{{ latest?.averageFare ? `$${Number(latest.averageFare).toFixed(2)}` : '—' }}</strong><small>SIMULATION <Tag v-if="scarcityTier !== 'NORMAL'" :value="scarcityTier" :severity="scarcityTier === 'CRITICAL' ? 'danger' : 'warn'" /></small></article>
+        <article><span>Latest yield</span><strong>{{ latest?.yieldAmount ? `$${Number(latest.yieldAmount).toFixed(2)}` : '—' }}</strong><small>Fare / 12 segment factor <Tag v-if="scarcityTier !== 'NORMAL'" :value="scarcityTier" :severity="scarcityTier === 'CRITICAL' ? 'danger' : 'warn'" /></small></article>
         <article><span>Seats remaining</span><strong>{{ latest?.seatsRemaining ?? '—' }}</strong><small>{{ cabin }}</small></article>
       </div>
       <Card><template #title>Historical fare</template><template #subtitle>SIMULATION observations</template><template #content><div class="chart"><Chart v-if="rows.length" type="line" :data="chartData" :options="{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}} }" /><div v-else class="empty"><i class="pi pi-dollar" /><b>No simulated observations</b></div></div></template></Card>

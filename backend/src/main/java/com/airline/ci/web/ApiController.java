@@ -67,6 +67,18 @@ public class ApiController {
         return analytics.yield(routeId, from, to);
     }
 
+    @GetMapping("/v1/routes/{routeId}/schedules")
+    @PreAuthorize("hasAnyRole('ANALYST','REVENUE_MANAGER')")
+    public Object schedules(@PathVariable long routeId) {
+        return analytics.schedules(routeId);
+    }
+
+    @PostMapping("/v1/routes/{routeId}/schedules/reset")
+    @PreAuthorize("hasRole('REVENUE_MANAGER')")
+    public java.util.List<com.airline.ci.dto.FlightScheduleDto> resetSchedules(@PathVariable long routeId) {
+        return analytics.resetSchedules(routeId);
+    }
+
     @GetMapping({ "/routes/{routeId}/fare-yield", "/v1/routes/{routeId}/fare-yield",
             "/v1/commercial/routes/{routeId}/fare-yield" })
     @PreAuthorize("hasAnyRole('ANALYST','REVENUE_MANAGER')")
