@@ -1,38 +1,61 @@
 services:
   postgres:
     image: postgres:16-alpine
+    container_name: airline-ci-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-airline_ci}
       POSTGRES_USER: ${POSTGRES_USER:-airline}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - airline_ci_pg:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-airline} -d ${POSTGRES_DB:-airline_ci}"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
-      retries: 20
+      retries: 5
 
   backend:
     build:
       context: ./backend
-    environment:
-      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://postgres:5432/airline_ci}
-      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-airline}
-      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:?Set SPRING_DATASOURCE_PASSWORD in .env}
-      AUTH0_ISSUER_URI: ${AUTH0_ISSUER_URI:-https://example.auth0.com/}
-      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-airline-ci-api}
-      AUTH0_ROLES_CLAIM: ${AUTH0_ROLES_CLAIM:-https://airline-ci.example.com/roles}
-      AUTH0_FRONTEND_ORIGIN: ${AUTH0_FRONTEND_ORIGIN:-http://localhost:3000}
-      INGESTION_ENABLED: ${INGESTION_ENABLED:-true}
-      SERVER_PORT: 8080
-    ports:
-      - "8080:8080"
+      dockerfile: Dockerfile
+    container_name: airline-ci-backend
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-airline_ci}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-airline}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      AUTH0_ISSUER_URI: ${AUTH0_ISSUER_URI:?AUTH0_ISSUER_URI is required}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:?AUTH0_AUDIENCE is required}
+      AUTH0_ROLES_CLAIM: ${AUTH0_ROLES_CLAIM:-https://example.com}
+      AUTH0_FRONTEND_ORIGIN: ${AUTH0_FRONTEND_ORIGIN:-http://localhost:3000}
+      SERVER_PORT: ${SERVER_PORT:-8080}
+      INGESTION_ENABLED: ${INGESTION_ENABLED:-true}
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: airline-ci-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      NUXT_PUBLIC_API_BASE: ${NUXT_PUBLIC_API_BASE:-http://localhost:8080/api/v1}
+      NUXT_PUBLIC_AUTH0_DOMAIN: ${NUXT_PUBLIC_AUTH0_DOMAIN:?NUXT_PUBLIC_AUTH0_DOMAIN is required}
+      NUXT_PUBLIC_AUTH0_CLIENT_ID: ${NUXT_PUBLIC_AUTH0_CLIENT_ID:?NUXT_PUBLIC_AUTH0_CLIENT_ID is required}
+      NUXT_PUBLIC_AUTH0_AUDIENCE: ${NUXT_PUBLIC_AUTH0_AUDIENCE:?NUXT_PUBLIC_AUTH0_AUDIENCE is required}
+      NUXT_PUBLIC_AUTH0_ROLES_CLAIM: ${NUXT_PUBLIC_AUTH0_ROLES_CLAIM:-https://example.com}
+      NUXT_PUBLIC_AUTH0_REDIRECT_URI: ${NUXT_PUBLIC_AUTH0_REDIRECT_URI:-http://localhost:3000/callback}
+    ports:
+      - "3000:3000"
 
 volumes:
-  airline_ci_pg:
+  postgres_data:
