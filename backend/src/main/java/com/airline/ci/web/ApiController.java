@@ -1,6 +1,8 @@
 package com.airline.ci.web;
 
 import com.airline.ci.service.*;
+import com.airline.ci.dto.Dtos.AiAnalyzeRequest;
+import com.airline.ci.dto.Dtos.AiAnalyzeResponse;
 import org.springframework.data.domain.*;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
@@ -11,6 +13,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.http.HttpStatus;
+import org.springframework.lang.NonNull;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.*;
@@ -25,14 +28,16 @@ public class ApiController {
     private final BenchmarkService benchmarks;
     private final IngestionService ingestion;
     private final StreamService stream;
+    private final AiAnalystService aiAnalyst;
 
     public ApiController(AnalyticsService analytics, SimulationService simulations, BenchmarkService benchmarks,
-            IngestionService ingestion, StreamService stream) {
+            IngestionService ingestion, StreamService stream, AiAnalystService aiAnalyst) {
         this.analytics = analytics;
         this.simulations = simulations;
         this.benchmarks = benchmarks;
         this.ingestion = ingestion;
         this.stream = stream;
+        this.aiAnalyst = aiAnalyst;
     }
 
     @GetMapping("/me")
@@ -113,7 +118,7 @@ public class ApiController {
     @GetMapping({ "/simulations/fare-yield/{runId}", "/v1/simulations/fare-yield/{runId}",
             "/v1/commercial/simulations/fare-yield/{runId}" })
     @PreAuthorize("hasRole('REVENUE_MANAGER')")
-    public Object run(@PathVariable UUID runId) {
+    public Object run(@PathVariable @NonNull UUID runId) {
         return simulations.get(runId);
     }
 
@@ -147,6 +152,12 @@ public class ApiController {
     public Map<String, Object> ingestionStatus(@RequestBody Map<String, Object> body) {
         ingestion.setEnabled(Boolean.TRUE.equals(body.get("enabled")));
         return Map.of("enabled", ingestion.isEnabled(), "intervalSeconds", 15);
+    }
+
+    @PostMapping("/v1/ai/analyze")
+    @PreAuthorize("hasAnyRole('ANALYST','REVENUE_MANAGER')")
+    public AiAnalyzeResponse aiAnalyze(@RequestBody AiAnalyzeRequest request) {
+        return aiAnalyst.analyze(request);
     }
 
     @GetMapping({ "/v1/ingestion/status", "/v1/commercial/ingestion/status" })

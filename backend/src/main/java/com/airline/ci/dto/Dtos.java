@@ -5,6 +5,8 @@ import java.time.*;
 import java.util.*;
 
 public class Dtos {
+    public record AiAnalyzeRequest(Long routeId, LocalDate from, LocalDate to, String prompt){}
+    public record AiAnalyzeResponse(String answer, Map<String,Object> groundedMetrics, String modelUsed, boolean fallbackUsed){}
     public record FlightScheduleDto(Long id,Long routeId,String flightNumber,OffsetDateTime departureUtc,
                                     OffsetDateTime arrivalUtc,long durationMinutes,int seatsAvailable,String inventoryStatus){}
     public record RouteDto(Long id,String origin,String destination,boolean active){}

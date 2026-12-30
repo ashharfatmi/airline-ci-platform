@@ -1,5 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ middleware: 'auth' })
+import { useCommercialStore } from '~/stores/commercial'
 interface RouteRow { id: number; origin: string; destination: string; active: boolean }
 interface BenchmarkRow { period: string; airlineCode: string; frequency: number; seats: number; seatShare: number }
 interface PagedRoutes { content: RouteRow[] }
@@ -7,10 +8,20 @@ interface CapacityResponse { rows: BenchmarkRow[]; label: string }
 
 const auth = useAuthStore()
 const api = useApi()
+const commercial = useCommercialStore()
 const routes = ref<RouteRow[]>([])
-const routeId = ref<number>()
-const from = ref('2026-01-01')
-const to = ref('2026-01-31')
+const routeId = computed({
+  get: () => commercial.selectedRouteId,
+  set: (value: number | undefined) => commercial.setRouteId(value)
+})
+const from = computed({
+  get: () => commercial.dateRange.from,
+  set: (value: string) => commercial.setDateRange(value, commercial.dateRange.to)
+})
+const to = computed({
+  get: () => commercial.dateRange.to,
+  set: (value: string) => commercial.setDateRange(commercial.dateRange.from, value)
+})
 const rows = ref<BenchmarkRow[]>([])
 const loading = ref(false)
 const saving = ref(false)

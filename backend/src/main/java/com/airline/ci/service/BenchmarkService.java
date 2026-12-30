@@ -27,8 +27,16 @@ public class BenchmarkService {
         List<CompetitorCapacity> records=capacity.findByRouteIdAndPeriodStartBetweenOrderByPeriodStart(routeId,from,to);
         List<CompetitorCapacityDto> rows=new ArrayList<>();
         Map<LocalDate,Integer> totals=new LinkedHashMap<>();
-        for(CompetitorCapacity c:records) totals.merge(c.getPeriodStart(),c.getSeatsAvailable(),Integer::sum);
-        baselines.findByRouteId(routeId).ifPresent(b->totals.merge(b.getEffectivePeriod(),b.getOwnedSeats(),Integer::sum));
+        for(CompetitorCapacity c:records) totals.merge(c.getPeriodStart(),c.getSeatsAvailable(),
+                (left,right)->{
+                    if(left==null||right==null) throw new IllegalStateException("Null capacity total");
+                    return left+right;
+                });
+        baselines.findByRouteId(routeId).ifPresent(b->totals.merge(b.getEffectivePeriod(),b.getOwnedSeats(),
+                (left,right)->{
+                    if(left==null||right==null) throw new IllegalStateException("Null capacity total");
+                    return left+right;
+                }));
         for(CompetitorCapacity c:records){
             int total=totals.getOrDefault(c.getPeriodStart(),0);
             BigDecimal share=total>0?BigDecimal.valueOf(c.getSeatsAvailable()).multiply(BigDecimal.valueOf(100)).divide(BigDecimal.valueOf(total),2,RoundingMode.HALF_UP):BigDecimal.ZERO;

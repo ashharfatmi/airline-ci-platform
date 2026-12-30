@@ -2,6 +2,7 @@
 definePageMeta({ middleware: 'auth' })
 
 import { useAuthStore } from '~/stores/auth'
+import { useCommercialStore } from '~/stores/commercial'
 
 interface RouteRow { id: number; origin: string; destination: string; active: boolean }
 interface LoadFactorRow { periodStart: string; seats: number; passengers: number; loadFactor: number | null }
@@ -35,12 +36,22 @@ interface CommercialUpdatePayload {
 
 const auth = useAuthStore()
 const api = useApi()
+const commercial = useCommercialStore()
 const loading = ref(true)
 const error = ref('')
 const routes = ref<RouteRow[]>([])
-const routeId = ref<number>()
-const from = ref('2026-01-01')
-const to = ref('2026-01-31')
+const routeId = computed({
+  get: () => commercial.selectedRouteId,
+  set: (value: number | undefined) => commercial.setRouteId(value)
+})
+const from = computed({
+  get: () => commercial.dateRange.from,
+  set: (value: string) => commercial.setDateRange(value, commercial.dateRange.to)
+})
+const to = computed({
+  get: () => commercial.dateRange.to,
+  set: (value: string) => commercial.setDateRange(commercial.dateRange.from, value)
+})
 const data = ref<LoadFactorResponse>({ summary: { seats: 0, passengers: 0, loadFactor: null, revenue: 0, yieldAmount: null }, rows: [] })
 const schedules = ref<FlightSchedule[]>([])
 const scheduleLoading = ref(false)

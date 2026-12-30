@@ -1,6 +1,5 @@
 package com.airline.ci.domain;
 import jakarta.persistence.*;
-import java.time.LocalDate;
 
 @Entity @Table(name="competitor_airlines")
 public class Competitor {

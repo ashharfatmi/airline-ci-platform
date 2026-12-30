@@ -28,6 +28,12 @@ app:
   frontend-origin: ${AUTH0_FRONTEND_ORIGIN:http://localhost:3000}
   ingestion-enabled: ${INGESTION_ENABLED:true}
 
+ai:
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+    timeout-ms: ${GEMINI_TIMEOUT_MS:15000}
+
 management:
   endpoints:
     web:

@@ -26,8 +26,12 @@ class BenchmarkAggregationTest {
         when(baselines.findByRouteId(1L)).thenReturn(Optional.empty());
         BenchmarkService service=new BenchmarkService(routes,competitors,capacity,baselines);
         Map<String,Object> result=service.list(1L,period,period);
-        @SuppressWarnings("unchecked") List<com.airline.ci.dto.Dtos.CompetitorCapacityDto> rows=(List<com.airline.ci.dto.Dtos.CompetitorCapacityDto>)result.get("rows");
+        Object rowsValue=result.get("rows");
+        assertThat(rowsValue).isInstanceOf(List.class);
+        List<?> rows=(List<?>)rowsValue;
         assertThat(rows).hasSize(1);
-        assertThat(rows.get(0).seatShare()).isEqualByComparingTo("100");
+        assertThat(rows.get(0)).isInstanceOf(com.airline.ci.dto.Dtos.CompetitorCapacityDto.class);
+        com.airline.ci.dto.Dtos.CompetitorCapacityDto row=(com.airline.ci.dto.Dtos.CompetitorCapacityDto)rows.get(0);
+        assertThat(row.seatShare()).isEqualByComparingTo("100");
     }
 }

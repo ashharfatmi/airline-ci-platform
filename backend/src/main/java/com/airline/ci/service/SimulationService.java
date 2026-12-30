@@ -4,6 +4,7 @@ import com.airline.ci.domain.*;
 import com.airline.ci.dto.Dtos.RunDto;
 import com.airline.ci.repository.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -44,7 +45,7 @@ public class SimulationService {
         Route route=routes.findById(routeId).orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid route"));
         if(!route.isActive()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Route is not active");
         SimulationRun run=SimulationRun.start(route,interval,count,seed);
-        runs.save(run);
+        runs.save(java.util.Objects.requireNonNull(run));
         Random random=seed==null?new Random():new Random(seed);
         for(int i=0;i<count;i++){
             BigDecimal variation=BigDecimal.valueOf((random.nextGaussian()*20)).setScale(2,RoundingMode.HALF_UP);
@@ -56,6 +57,6 @@ public class SimulationService {
         run.complete();runs.save(run);
         return toDto(run);
     }
-    public RunDto get(UUID id){return runs.findById(id).map(this::toDto).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Run not found")); }
+    public RunDto get(@NonNull UUID id){return runs.findById(id).map(this::toDto).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Run not found")); }
     private RunDto toDto(SimulationRun r){return new RunDto(r.getId(),r.getRoute().getId(),r.getStatus(),r.getStartedAt(),r.getEndedAt(),r.getIntervalSeconds(),r.getGeneratedCount(),r.getObservationLimit());}
 }

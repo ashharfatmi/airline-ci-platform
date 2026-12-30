@@ -1,6 +1,7 @@
 package com.airline.ci.config;
 
 import org.springframework.core.convert.converter.Converter;
+import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -22,7 +23,7 @@ public class Auth0RolesConverter implements Converter<Jwt, AbstractAuthenticatio
     }
 
     @Override
-    public AbstractAuthenticationToken convert(Jwt jwt) {
+    public AbstractAuthenticationToken convert(@NonNull Jwt jwt) {
         Set<String> granted = new LinkedHashSet<>();
         Object claim = jwt.getClaim(rolesClaim);
         if (claim instanceof Collection<?> values) values.forEach(v -> addRole(granted, String.valueOf(v)));

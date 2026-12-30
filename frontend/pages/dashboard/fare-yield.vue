@@ -1,5 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ middleware: 'auth' })
+import { useCommercialStore } from '~/stores/commercial'
 interface RouteRow { id: number; origin: string; destination: string; active: boolean }
 interface FareObservation { observedAt: string; averageFare: number; yieldAmount: number; seatsRemaining: number; source: string }
 interface PagedRoutes { content: RouteRow[] }
@@ -14,8 +15,12 @@ interface CommercialUpdatePayload { schedules?: CommercialScheduleUpdate[] }
 
 const auth = useAuthStore()
 const api = useApi()
+const commercial = useCommercialStore()
 const routes = ref<RouteRow[]>([])
-const routeId = ref<number>()
+const routeId = computed({
+  get: () => commercial.selectedRouteId,
+  set: (value: number | undefined) => commercial.setRouteId(value)
+})
 const cabin = ref('ECONOMY')
 const count = ref(12)
 const interval = ref(15)

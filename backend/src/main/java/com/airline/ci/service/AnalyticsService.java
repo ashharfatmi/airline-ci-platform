@@ -5,6 +5,7 @@ import com.airline.ci.dto.Dtos.*;
 import com.airline.ci.repository.*;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -27,7 +28,7 @@ public class AnalyticsService {
                             FlightScheduleRepository schedules){
         this.routes=routes;this.metrics=metrics;this.fares=fares;this.schedules=schedules;
     }
-    public Page<RouteDto> routes(boolean activeOnly,Pageable pageable){
+    public Page<RouteDto> routes(boolean activeOnly,@NonNull Pageable pageable){
         Page<Route> page=activeOnly?routes.findByActiveTrue(pageable):routes.findAll(pageable);
         return page.map(r->new RouteDto(r.getId(),r.getOriginIata(),r.getDestinationIata(),r.isActive()));
     }
@@ -37,9 +38,15 @@ public class AnalyticsService {
     public Map<String,Object> loadFactor(long routeId,LocalDate from,LocalDate to){
         validateRange(from,to); requireRoute(routeId);
         List<BookingMetric> rows=metrics.findByRouteIdAndPeriodStartBetweenOrderByPeriodStart(routeId,from,to);
-        int seats=rows.stream().mapToInt(BookingMetric::getSeatsAvailable).sum();
-        int passengers=rows.stream().mapToInt(BookingMetric::getPassengersBooked).sum();
-        BigDecimal revenue=rows.stream().map(BookingMetric::getRevenue).reduce(BigDecimal.ZERO,BigDecimal::add);
+        int seats=0;
+        int passengers=0;
+        BigDecimal revenue=BigDecimal.ZERO;
+        for(BookingMetric row:rows){
+            if(row==null) throw new IllegalStateException("Null booking metric");
+            seats+=row.getSeatsAvailable();
+            passengers+=row.getPassengersBooked();
+            revenue=revenue.add(java.util.Objects.requireNonNull(row.getRevenue()));
+        }
         BigDecimal lf=seats>0?BigDecimal.valueOf(passengers).multiply(BigDecimal.valueOf(100)).divide(BigDecimal.valueOf(seats),2,RoundingMode.HALF_UP):null;
         BigDecimal yieldAmt=passengers>0?revenue.divide(BigDecimal.valueOf(passengers),2,RoundingMode.HALF_UP):null;
         List<LoadFactorRow> data=rows.stream().map(m->new LoadFactorRow(m.getPeriodStart(),m.getSeatsAvailable(),m.getPassengersBooked(),
@@ -88,6 +95,7 @@ public class AnalyticsService {
         OffsetDateTime now=OffsetDateTime.now();
         java.util.Random random=new java.util.Random();
         List<FlightSchedule> upcoming=schedules.findByRouteIdAndDepartureUtcAfterOrderByDepartureUtcAsc(routeId,now);
+        if(upcoming==null) throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Flight schedules unavailable");
         for(FlightSchedule schedule:upcoming){
             schedule.resetSeats(45+random.nextInt(21));
         }

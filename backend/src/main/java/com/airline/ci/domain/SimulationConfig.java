@@ -17,4 +17,9 @@ public class SimulationConfig {
         this.route=route;intervalSeconds=interval;this.cabin=cabin;baseFare=base;fareVariance=variance;
         this.currency=currency;this.enabled=enabled;this.seedValue=seed;
     }
+    public Long getId(){return id;} public Route getRoute(){return route;}
+    public int getIntervalSeconds(){return intervalSeconds;} public String getCabin(){return cabin;}
+    public String getCurrency(){return currency;} public BigDecimal getBaseFare(){return baseFare;}
+    public BigDecimal getFareVariance(){return fareVariance;} public boolean isEnabled(){return enabled;}
+    public Long getSeedValue(){return seedValue;}
 }

@@ -11,6 +11,7 @@ class Auth0RolesConverterTest {
                 .claim(Auth0RolesConverter.ROLES_CLAIM,java.util.List.of("ROLE_ANALYST","ROLE_REVENUE_MANAGER"))
                 .claim("permissions",java.util.List.of("read:analytics","manage:revenue","unknown"))
                 .build();
+        if(jwt==null) throw new IllegalStateException("JWT required");
         var auth=new Auth0RolesConverter().convert(jwt);
         assertThat(auth.getAuthorities()).extracting("authority")
                 .contains("ROLE_ANALYST","ROLE_REVENUE_MANAGER");
