@@ -22,7 +22,9 @@ jobs:
           cache: gradle
 
       - name: Run backend tests
-        run: ./gradlew test
+        run: |
+          chmod +x gradlew
+          ./gradlew test
 
   frontend-build:
     runs-on: ubuntu-latest
