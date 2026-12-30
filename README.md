@@ -1,147 +1,388 @@
-# Airline Competitive Intelligence Platform
+# Airline Commercial Intelligence Platform
 
-Phase 1 MVP for route analytics, scarcity-driven fare/yield simulation, live flight schedule seat depletion, and configured competitor capacity benchmarking.
+An end-to-end airline commercial intelligence platform for route analytics, live scarcity pricing, fare elasticity simulation, flight inventory management, competitor capacity benchmarking, Auth0 RBAC, and grounded AI analysis.
 
-## Prerequisites
+The platform is designed as a portfolio-ready demonstration of a production-style commercial intelligence workflow:
+
+1. Authenticated users select a route and date range.
+2. Spring Boot analytics read PostgreSQL booking, fare, schedule, and competitor capacity data.
+3. A live ingestion/simulation process changes upcoming seat inventory and streams scarcity updates over SSE.
+4. Revenue managers can run fare simulations, reset inventory, replace configured competitor capacity, and update benchmark baselines.
+5. The **Ask AI Analyst Co-Pilot** retrieves deterministic PostgreSQL grounding, calls Google Gemini, and falls back to a rule-based diagnostic if Gemini is unavailable.
+
+## Project Overview & Key Capabilities
+
+### Commercial Dashboard & Live Scarcity Pricing
+
+- Route-level load factor, passenger, seat, revenue, and yield analytics.
+- Historical charting with Chart.js.
+- Live 7-day rolling flight schedules with open-seat counts and inventory health.
+- Scarcity tiers (`NORMAL`, `LOW`, `CRITICAL`) drive fare/yield uplift during live simulation ticks.
+- Server-Sent Events stream seat and scarcity updates to the dashboard without polling.
+- Revenue managers can restock upcoming flight inventory for repeatable simulations.
+
+### Elasticity & Fuel Fare Simulator
+
+- Revenue-manager-controlled fare/yield simulation runs.
+- Configurable cabin, interval, observation count, base fare, currency, and seed.
+- Deterministic seeded random variation for repeatable runs.
+- Fare observations are explicitly labeled `SIMULATION`; no external market feed is used.
+- Latest observation and historical fare/yield views support commercial decision-making.
+
+### Corridor Competitor Benchmarks
+
+- Configured competitor capacity records by airline, route, period, frequency, and seats.
+- Competitor capacity list and share calculations.
+- Revenue-manager write actions to replace competitor records and owned benchmark baselines.
+- Benchmark records are explicitly labeled `CONFIGURED_BENCHMARK`.
+
+### Auth0 OAuth2/OIDC RBAC
+
+- Nuxt SPA login through Auth0.
+- Spring Security OAuth2 Resource Server validates JWT issuer, audience, and signatures.
+- Custom Auth0 role claim support plus standard `roles` claim support.
+- `read:analytics` maps to `ROLE_ANALYST`.
+- `manage:revenue` maps to `ROLE_REVENUE_MANAGER`.
+- Endpoint method security enforces analyst reads and revenue-manager writes.
+
+### Ask AI Analyst Co-Pilot
+
+- Dedicated `/ai-analyst` Nuxt page protected by Auth0 middleware.
+- Route/date selector and four quick-prompt chips.
+- PostgreSQL deterministic grounding for the selected route and date range.
+- Equal-length immediately preceding period used to calculate exact Java-side deltas.
+- Grounded metrics include revenue, load factor, average fare, upcoming open seats, competitor capacity, own capacity share, corridor total seats, and per-carrier capacity.
+- Google Gemini REST call using `gemini-3.5-flash-lite` by default.
+- Transient Gemini `429` / `503` failures retry once after a short delay.
+- Missing API key or any external API failure returns a deterministic rule-based diagnostic.
+- The response shows `Gemini 3.5 Flash Lite` or `Deterministic Fallback`, plus expandable exact grounded metrics JSON/table.
+
+## End-to-End System Architecture
+
+```mermaid
+flowchart LR
+    User[Commercial Analyst / Revenue Manager]
+
+    subgraph Frontend["Frontend - Nuxt 3 + Vue 3"]
+        Nuxt[Nuxt 3 SPA / SSR]
+        Vue[Vue 3 Pages & Components]
+        Prime[PrimeVue UI]
+        Chart[Chart.js]
+        Pinia[Pinia Commercial/Auth Stores]
+        Nuxt --> Vue
+        Vue --> Prime
+        Vue --> Chart
+        Vue --> Pinia
+    end
+
+    subgraph Auth["Auth0"]
+        Auth0[Auth0 OAuth2 / OIDC]
+        Auth0JWT[JWT Access Token]
+        Auth0 --> Auth0JWT
+    end
+
+    subgraph Backend["Backend - Spring Boot 3.4 + Java 21"]
+        Security[Spring Security Resource Server]
+        Controller[ApiController / REST + SSE]
+        Analytics[Commercial Analytics]
+        Simulation[Live Scarcity Simulation Ticks]
+        Inventory[Schedule Inventory Updates]
+        Benchmark[Competitor Benchmark Service]
+        AI[AiAnalystService Deterministic RAG Grounding]
+        Retry[Transient Retry 429 / 503]
+        Fallback[Rule-Based Diagnostic Fallback]
+        Flyway[Flyway]
+        Security --> Controller
+        Controller --> Analytics
+        Controller --> Simulation
+        Controller --> Inventory
+        Controller --> Benchmark
+        Controller --> AI
+        AI --> Retry
+        Retry --> Fallback
+        Flyway --> DB
+    end
+
+    subgraph Database["PostgreSQL 16"]
+        DB[(PostgreSQL)]
+        V1[V1 Initial Schema]
+        V2[V2 Flight Schedules]
+        V3[V3 Indian / International Routes]
+        V4[V4 Historical Metrics]
+        V5[V5 Full-Year Migration - Apr-Dec 2026 Seasonal Metrics / 8 Corridors]
+        DB --> V1
+        DB --> V2
+        DB --> V3
+        DB --> V4
+        DB --> V5
+    end
+
+    subgraph Gemini["Google Gemini API"]
+        GeminiAPI[Google Gemini REST API]
+        GeminiModel[gemini-3.5-flash-lite]
+        GeminiAPI --> GeminiModel
+    end
+
+    User --> Auth0
+    Auth0JWT -->|Bearer JWT| Security
+    User --> Nuxt
+    Nuxt -->|REST JSON| Controller
+    Nuxt -->|SSE commercial-update| Controller
+    Analytics --> DB
+    Simulation --> DB
+    Inventory --> DB
+    Benchmark --> DB
+    AI --> DB
+    AI -->|generateContent REST| GeminiAPI
+    Controller -->|SSE seat / scarcity updates| Nuxt
+```
+
+### Data & Runtime Flow
+
+- Nuxt obtains an Auth0 access token and sends `Authorization: Bearer <JWT>` to Spring.
+- Spring Security Resource Server validates the token and converts roles/permissions into Spring authorities.
+- `ApiController` exposes REST endpoints and SSE subscription endpoints.
+- Analytics services query PostgreSQL through Spring Data repositories.
+- Live ingestion/simulation ticks decrement upcoming seat inventory, update scarcity tiers, create fare observations, and publish commercial updates.
+- `AiAnalystService` retrieves route metrics, previous-period metrics, fare observations, upcoming open seats, and competitor capacity.
+- Java calculates exact previous-period percentage changes deterministically.
+- Gemini receives a strict system instruction and grounded metrics JSON; the response is parsed from the Gemini candidates/text payload.
+- If Gemini is missing/unavailable or returns a transient failure after retry, the service returns the deterministic rule-based fallback with `fallbackUsed=true`.
+
+## Screenshots Showcase
+
+> Screenshot files are referenced here for portfolio presentation. Add the PNG files at the paths below to render the gallery.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/dashboard-overview.png" alt="Commercial Dashboard and Live Scarcity Pricing" width="100%">
+      <br><strong>Commercial Dashboard & Live Scarcity Pricing</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/fare-simulator.png" alt="Elasticity and Fuel Fare Simulator" width="100%">
+      <br><strong>Elasticity & Fuel Fare Simulator</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/competitor-benchmarks.png" alt="Corridor Competitor Benchmarks" width="100%">
+      <br><strong>Corridor Competitor Benchmarks</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/ai-analyst.png" alt="Grounded Gemini AI Commercial Analyst" width="100%">
+      <br><strong>Grounded Gemini AI Commercial Analyst</strong>
+    </td>
+  </tr>
+</table>
+
+## Role-Based Access Control
+
+The SPA hides revenue-manager controls from analysts, while Spring method security remains the authoritative authorization boundary.
+
+| Capability / Endpoint | `ROLE_ANALYST` | `ROLE_REVENUE_MANAGER` |
+|---|---|---|
+| Sign in, Auth0 callback, authenticated navigation | ✅ | ✅ |
+| View commercial dashboard / route analytics | ✅ | ✅ |
+| View load factor and yield metrics | ✅ | ✅ |
+| View fare/yield observations and latest fare | ✅ | ✅ |
+| View flight schedules and open-seat inventory | ✅ | ✅ |
+| Subscribe to `/api/v1/commercial/stream` SSE | ✅ | ✅ |
+| View competitor capacity benchmarks | ✅ | ✅ |
+| Ask AI Analyst / `POST /api/v1/ai/analyze` | ✅ | ✅ |
+| View ingestion status | ✅ | ✅ |
+| Start fare/yield simulation | ❌ | ✅ |
+| Read simulation run status | ❌ | ✅ |
+| Reset upcoming flight seat inventory | ❌ | ✅ |
+| Replace competitor capacity record | ❌ | ✅ |
+| Replace owned benchmark baseline | ❌ | ✅ |
+| Change ingestion enabled status | ❌ | ✅ |
+| UI: start simulation card | Hidden | Visible |
+| UI: restock inventory action | Hidden | Visible |
+| UI: benchmark write forms | Hidden | Visible |
+
+`ROLE_REVENUE_MANAGER` does not inherit `ROLE_ANALYST` through Spring role hierarchy in this codebase; the controller uses `hasAnyRole('ANALYST','REVENUE_MANAGER')` for shared read endpoints. Revenue managers receive their own `ROLE_REVENUE_MANAGER` authority and are explicitly allowed by those shared read rules.
+
+## REST & Streaming API Reference
+
+Controller aliases include compatibility `/api/**` and `/api/v1/commercial/**` mappings. The table focuses on canonical `/api/v1/**` paths.
+
+| Method | Canonical `/api/v1/**` path | Access | Purpose |
+|---|---|---|---|
+| GET | `/routes` | Analyst / Revenue Manager | Paginated routes; `active=true` default |
+| GET | `/routes/{routeId}/load-factor?from=&to=` | Analyst / Revenue Manager | Seats, passengers, load factor, revenue, yield |
+| GET | `/routes/{routeId}/yield?from=&to=` | Analyst / Revenue Manager | Daily revenue/passenger/yield rows |
+| GET | `/routes/{routeId}/fare-yield/latest?cabin=` | Analyst / Revenue Manager | Latest fare observation |
+| GET | `/routes/{routeId}/fare-yield?from=&to=&cabin=&page=&size=` | Analyst / Revenue Manager | Paginated fare observations |
+| GET | `/routes/{routeId}/schedules` | Analyst / Revenue Manager | Upcoming schedules, block duration, open seats |
+| POST | `/routes/{routeId}/schedules/reset` | Revenue Manager | Restore upcoming schedule inventory |
+| POST | `/simulations/fare-yield` | Revenue Manager | Start fare/yield simulation |
+| GET | `/simulations/fare-yield/{runId}` | Revenue Manager | Read simulation run status |
+| GET | `/routes/{routeId}/competitors/capacity?from=&to=` | Analyst / Revenue Manager | Configured corridor capacity/benchmark rows |
+| POST | `/routes/{routeId}/competitors/capacity` | Revenue Manager | Replace one configured competitor capacity row |
+| POST | `/routes/{routeId}/benchmark-baseline` | Revenue Manager | Replace owned baseline |
+| GET | `/ingestion/status` | Analyst / Revenue Manager | Read ingestion/simulation enabled status |
+| POST | `/ingestion/status` | Revenue Manager | Enable/disable ingestion/simulation |
+| POST | `/ai/analyze` | Analyst / Revenue Manager | Grounded Gemini AI analysis |
+| GET | `/commercial/stream` | Analyst / Revenue Manager | SSE `commercial-update` events |
+| GET | `/commercial/events` | Analyst / Revenue Manager | SSE compatibility alias |
+
+The controller also exposes `GET /api/me` for subject, issuer, audience, and filtered role information. It is not under `/api/v1`.
+
+### Compatibility Aliases
+
+The controller also maps older compatibility paths:
+
+- `/api/routes` and `/api/v1/commercial/routes`
+- `/api/routes/{routeId}/load-factor` and `/api/v1/commercial/routes/{routeId}/load-factor`
+- `/api/routes/{routeId}/yield` and `/api/v1/commercial/routes/{routeId}/yield`
+- `/api/routes/{routeId}/fare-yield` / `latest` and `/api/v1/commercial/routes/{routeId}/fare-yield` / `latest`
+- `/api/simulations/fare-yield` and `/api/v1/commercial/simulations/fare-yield`
+- `/api/simulations/fare-yield/{runId}` and `/api/v1/commercial/simulations/fare-yield/{runId}`
+- `/api/routes/{routeId}/competitors/capacity` and `/api/v1/commercial/routes/{routeId}/competitors/capacity`
+- `/api/routes/{routeId}/benchmark-baseline` and `/api/v1/commercial/routes/{routeId}/benchmark-baseline`
+- `/api/v1/commercial/ingestion/status`
+- `/api/v1/commercial/events`
+
+### AI Analyze Request / Response
+
+```json
+{
+  "routeId": 1,
+  "from": "2026-04-01",
+  "to": "2026-04-30",
+  "prompt": "Why has revenue changed on this route?"
+}
+```
+
+```json
+{
+  "answer": "Executive briefing...",
+  "groundedMetrics": {},
+  "modelUsed": "gemini-3.5-flash-lite",
+  "fallbackUsed": false
+}
+```
+
+If Gemini is unavailable or the API key is blank, `modelUsed` is `RULE_BASED_FALLBACK` and `fallbackUsed` is `true`.
+
+## Local Development & Docker Compose Quickstart
+
+### Prerequisites
 
 - Java 21
-- Node.js 20+ and npm
-- Docker with Docker Compose (or local PostgreSQL 16)
-- An Auth0 tenant
+- Node.js 20+ / npm
+- Docker Desktop with Docker Compose, or local PostgreSQL 16
+- Auth0 SPA application and API
+- Optional Google Gemini API key
 
-Fare observations are labeled `SIMULATION`; benchmark records are labeled `CONFIGURED_BENCHMARK`.
-No external market feed is used.
-
-## Key Features
-
-- **Route & Load Factor Analytics:** Interactive KPI cards and historical charts tracking RASK, yield, load factor, and revenue across seeded routes.
-- **Flight Schedule & Seat Inventory:** 7-day rolling departure schedules (`flight_schedules`) displaying block durations, open seat counts, and real-time inventory health statuses (`HEALTHY` > 45 seats, `MODERATE` 25–45 seats, `LOW` < 25 seats, `CRITICAL` < 15 seats).
-- **Scarcity-Driven Dynamic Fare Surge & SSE Streaming:** Each scheduled simulation tick decrements `seats_available` (by 1–3 seats, clamped at `0`) on the earliest upcoming flight departure with open seats and applies a dynamic fare/yield multiplier based on remaining seat scarcity:
-  - `NORMAL` (`>= 25` seats): Standard baseline variance
-  - `LOW` (`15–24` seats): `+8%` to `+15%` fare uplift
-  - `CRITICAL` (`< 15` seats): `+18%` to `+28%` fare surge
-  - Live updates stream over `/api/v1/commercial/stream` (SSE), updating both historical fare charts and schedule table rows in place.
-- **Revenue Manager Inventory Restock:** Role-protected action allowing `ROLE_REVENUE_MANAGER` users to restore upcoming flight seat inventory (`POST /api/v1/routes/{routeId}/schedules/reset`) for repeatable pricing simulations.
-
-## 1. Copy environment files
+### 1. Create `.env`
 
 ```powershell
 Copy-Item .env.example .env
-Copy-Item frontend/.env.example frontend/.env
 ```
 
-Never commit `.env` or `frontend/.env`. Set strong database credentials. Compose binds PostgreSQL only to `127.0.0.1`.
-
-Example root `.env`:
+Set strong PostgreSQL credentials, Auth0 issuer/audience/roles claim, frontend Auth0 values, and Gemini:
 
 ```dotenv
 POSTGRES_DB=airline_ci
 POSTGRES_USER=airline
-POSTGRES_PASSWORD=<strong-random-password>
-SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/airline_ci
-SPRING_DATASOURCE_USERNAME=airline
-SPRING_DATASOURCE_PASSWORD=<same-strong-random-password>
+POSTGRES_PASSWORD=<strong-password>
 
-AUTH0_ISSUER_URI=https://<tenant>about:sanitized
+AUTH0_ISSUER_URI=https://<tenant>.auth0.com/
 AUTH0_AUDIENCE=https://api.<domain>/airline-ci
-AUTH0_ROLES_CLAIM=https://example.com
+AUTH0_ROLES_CLAIM=https://airline-ci.example.com/roles
 AUTH0_FRONTEND_ORIGIN=http://localhost:3000
 
-SERVER_PORT=8080
-INGESTION_ENABLED=true
-```
-
-Example `frontend/.env`:
-
-```dotenv
 NUXT_PUBLIC_API_BASE=http://localhost:8080/api/v1
 NUXT_PUBLIC_AUTH0_DOMAIN=<tenant>.auth0.com
 NUXT_PUBLIC_AUTH0_CLIENT_ID=<spa-client-id>
 NUXT_PUBLIC_AUTH0_AUDIENCE=https://api.<domain>/airline-ci
-NUXT_PUBLIC_AUTH0_ROLES_CLAIM=https://example.com
+NUXT_PUBLIC_AUTH0_ROLES_CLAIM=https://airline-ci.example.com/roles
 NUXT_PUBLIC_AUTH0_REDIRECT_URI=http://localhost:3000/callback
+
+GEMINI_API_KEY=<google-ai-studio-key>
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
-## 2. Configure Auth0
+For Docker Compose, keep:
 
-1. Create an Auth0 **SPA Application** (`Token Endpoint Authentication Method: None`).
+```dotenv
+SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/airline_ci
+SPRING_DATASOURCE_USERNAME=airline
+SPRING_DATASOURCE_PASSWORD=<same-password>
+```
+
+Never commit `.env`; it contains secrets.
+
+### 2. Configure Auth0
+
+1. Create an Auth0 SPA application.
 2. Add `http://localhost:3000/callback` to Allowed Callback URLs.
 3. Add `http://localhost:3000` to Allowed Logout URLs and Allowed Web Origins.
-4. Create an Auth0 **API**.
-5. Set its Identifier to the exact `AUTH0_AUDIENCE` and `NUXT_PUBLIC_AUTH0_AUDIENCE` value, and enable **User-Delegated Access** for your SPA under **API Access**.
-6. Configure login to request the API audience.
+4. Create an Auth0 API whose identifier equals `AUTH0_AUDIENCE` / `NUXT_PUBLIC_AUTH0_AUDIENCE`.
+5. Add a Post Login Action that writes supported roles to the configured custom namespace claim.
+6. Assign users `ROLE_ANALYST`, `ROLE_REVENUE_MANAGER`, or both.
 
-### Custom namespace role claim
+Supported role values:
 
-Create a Post Login Action and add:
+- `ROLE_ANALYST`
+- `ROLE_REVENUE_MANAGER`
 
-```text
-https://example.com
+The backend also reads standard `roles` claims and maps `read:analytics` / `manage:revenue` permissions.
+
+### 3. Docker Compose Quickstart
+
+```powershell
+docker compose --env-file .env up --build
 ```
 
-Set the claim to an array of Auth0 role names:
+This starts PostgreSQL 16, Spring Boot, and the Nuxt frontend containers.
 
-```js
-exports.onExecutePostLogin = async (event, api) => {
-  const roles = event.authorization?.roles || [];
-  api.idToken.setCustomClaim(
-    'https://example.com',
-    roles
-  );
+Open:
 
-  api.accessToken.setCustomClaim(
-    'https://example.com',
-    roles
-  );
-};
+- Frontend: `http://localhost:3000`
+- Backend: `http://localhost:8080`
+- PostgreSQL: `127.0.0.1:5432`
+
+Flyway runs V1–V5 automatically when the backend starts.
+
+Stop:
+
+```powershell
+docker compose --env-file .env down
 ```
 
-Supported role values are `ROLE_ANALYST`, `ROLE_REVENUE_MANAGER`, or both.
-The backend also accepts standard `roles` and maps `read:analytics` to
-`ROLE_ANALYST` and `manage:revenue` to `ROLE_REVENUE_MANAGER`.
+Remove the named PostgreSQL volume only when intentionally resetting all database data:
 
-### Two test users and roles
+```powershell
+docker compose --env-file .env down -v
+```
 
-| Test user | Auth0 role | Access |
-|---|---|---|
-| Analyst | `ROLE_ANALYST` | Routes, analytics, flight schedules, benchmark reads, SSE |
-| Revenue Manager | `ROLE_REVENUE_MANAGER` | All analyst reads plus simulations, schedule inventory restock, benchmarks, baseline, and ingestion writes |
+### 4. Local Gradle + Nuxt Quickstart
 
-Revenue managers inherit analyst read access.
-
-## 3. Database startup
+Start PostgreSQL 16 locally or with Docker:
 
 ```powershell
 docker compose --env-file .env up -d postgres
-docker compose --env-file .env ps
-docker compose --env-file .env logs postgres
 ```
 
-Flyway migrations and deterministic seed data run when the backend starts, populating routes (`JFK → LAX`, `LAX → JFK`, `LHR → DXB`, `DXB → LHR`) and 7-day rolling `flight_schedules`.
-The seeded active route is JFK → LAX; DXB → LHR is inactive.
-Do not remove the `127.0.0.1:` PostgreSQL bind for an untrusted network.
-
-## 4. Backend startup
-
-Direct local startup (load `.env` into PowerShell first):
+For local Gradle, override the datasource URL to `127.0.0.1`:
 
 ```powershell
-Get-Content .env | ForEach-Object {
-    if ($_ -match '^\s*([^#][^=]+?)\s*=\s*(.*)\s*$') {
-        [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
-    }
-}
-$env:JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"
-$env:Path="$env:JAVA_HOME\bin;$env:Path"
+$env:SPRING_DATASOURCE_URL="jdbc:postgresql://127.0.0.1:5432/airline_ci"
+$env:SPRING_DATASOURCE_USERNAME="airline"
+$env:SPRING_DATASOURCE_PASSWORD="<strong-password>"
+```
+
+Load other `.env` values into PowerShell, then run:
+
+```powershell
 cd backend
 .\gradlew.bat bootRun
 ```
 
-Set `SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/airline_ci`
-for direct local startup. Docker Compose uses `jdbc:postgresql://postgres:5432/airline_ci`.
-Backend: `http://localhost:8080`.
-
-## 5. Frontend startup
+In another terminal:
 
 ```powershell
 cd frontend
@@ -149,73 +390,30 @@ npm install
 npm run dev
 ```
 
-Frontend: `http://localhost:3000`.
+The frontend expects `NUXT_PUBLIC_API_BASE=http://localhost:8080/api/v1`.
 
-## 6. JWT mock testing
-
-```powershell
-cd backend
-.\gradlew.bat test --tests "com.airline.ci.config.Auth0RolesConverterTest"
-```
-
-The test builds a JWT object and verifies role conversion without network access.
-For an endpoint test, use Spring Security's mock JWT support:
-
-```java
-mockMvc.perform(get("/api/v1/routes")
-    .with(jwt().jwt(jwt -> jwt
-        .subject("auth0|analyst")
-        .audience(List.of("https://example.com"))
-        .claim("https://example.com", List.of("ROLE_ANALYST")))))
-    .andExpect(status().isOk());
-```
-
-Never disable issuer or audience validation in deployed configuration.
-The in-memory test profile can be run with:
+### 5. Build & Test
 
 ```powershell
 cd backend
-.\gradlew.bat test -Dspring.profiles.active=test
-```
-
-## 7. Docker startup
-
-```powershell
-docker compose --env-file .env up -d --build
-docker compose --env-file .env ps
-docker compose --env-file .env down
-```
-
-The frontend remains a separate local process unless separately containerized.
-
-## 8. Build commands
-
-```powershell
-cd backend
-.\gradlew.bat clean build
 .\gradlew.bat test
+.\gradlew.bat clean build
 
 cd ../frontend
 npm install
 npm run build
 ```
 
-## API and SSE
+## Database Migrations
 
-- `GET /api/me`
-- `GET /api/v1/routes`
-- `GET /api/v1/routes/{routeId}/load-factor`
-- `GET /api/v1/routes/{routeId}/yield`
-- `GET /api/v1/routes/{routeId}/fare-yield/latest`
-- `GET /api/v1/routes/{routeId}/fare-yield`
-- `GET /api/v1/routes/{routeId}/schedules` — upcoming flight departures, block durations, and live open seat counts
-- `POST /api/v1/routes/{routeId}/schedules/reset` — revenue manager (restocks open seats on upcoming flights)
-- `POST /api/v1/simulations/fare-yield` — revenue manager
-- `GET /api/v1/simulations/fare-yield/{runId}` — revenue manager
-- `GET /api/v1/routes/{routeId}/competitors/capacity`
-- `POST /api/v1/routes/{routeId}/competitors/capacity` — revenue manager
-- `POST /api/v1/routes/{routeId}/benchmark-baseline` — revenue manager
-- `GET /api/v1/commercial/stream` — live SSE stream emitting fare ticks, scarcity tiers (`NORMAL`, `LOW`, `CRITICAL`), and seat updates
+Flyway migration history:
 
-Missing or invalid bearer tokens receive `401`; authenticated users without the required
-role receive `403`. Backend role checks are authoritative; frontend middleware is navigation UX only.
+| Migration | Purpose |
+|---|---|
+| V1 | Initial schema: airports, routes, schedules, booking metrics, fare observations, simulation runs/configs, competitors, competitor capacity, baselines |
+| V2 | 7-day rolling flight schedule seed data |
+| V3 | BOM / DEL airports, activated DXB → LHR, and Indian/international routes |
+| V4 | Historical January 2026 metrics/fares/competitor capacity for all routes |
+| V5 | Full-year migration named `V5__seed_full_year_2026_metrics.sql`; seeds seasonal daily booking metrics, fare observations, and competitor capacity from April through December across 8 corridors |
+
+V5 uses `WHERE NOT EXISTS` checks to avoid duplicating existing booking, fare, or competitor capacity rows.
