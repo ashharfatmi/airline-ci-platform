@@ -137,6 +137,28 @@ flowchart LR
     Controller -->|SSE seat / scarcity updates| Nuxt
 ```
 
+## Frontend Performance Benchmarks (Before vs. After)
+
+To eliminate redundant SSR hydration passes, reduce main-thread JavaScript blocking, and prevent persistent SSE connections from stalling initial network quiet, the frontend was optimized with **SPA mode (`ssr: false`)**, **Pinia route caching**, and **deferred SSE stream initialization**:
+
+| Metric (Desktop Lighthouse) | Before (SSR + Eager SSE) | After (SPA + Cached Routes + Deferred SSE) | Improvement |
+| :--- | :--- | :--- | :--- |
+| **Lighthouse Performance Score** | `75 / 100` *(timed out on SSE)* | **`98 / 100`** | **+23 pts (Near-perfect)** |
+| **Total Blocking Time (TBT)** | `560 ms` | **`0 ms`** | **-100% (Zero blocking)** |
+| **First Contentful Paint (FCP)** | `0.7 s` | **`0.7 s`** | **Instant paint** |
+| **Largest Contentful Paint (LCP)** | `0.7 s` | **`0.7 s`** | **Instant paint** |
+| **Speed Index** | `1.6 s` | **`1.5 s`** | **-6.3%** |
+| **Cumulative Layout Shift (CLS)** | `0.003` | **`0.001`** | **-66.7%** |
+
+### Lighthouse Audit Evidence
+
+**Before Optimization (`docs/Unoptimized.png` — Score: 75, TBT: 560 ms):**
+![Lighthouse Before Optimization](docs/Unoptimized.png)
+
+**After Optimization (`docs/Optimized(SPA_Mode+Route_Caching+Deferred_SSE).png` — Score: 98, TBT: 0 ms):**
+![Lighthouse After Optimization](docs/Optimized(SPA_Mode+Route_Caching+Deferred_SSE).png)
+
+
 ### Data & Runtime Flow
 
 - Nuxt obtains an Auth0 access token and sends `Authorization: Bearer <JWT>` to Spring.
@@ -150,8 +172,6 @@ flowchart LR
 - If Gemini is missing/unavailable or returns a transient failure after retry, the service returns the deterministic rule-based fallback with `fallbackUsed=true`.
 
 ## Screenshots Showcase
-
-> Screenshot files are referenced here for portfolio presentation. Add the PNG files at the paths below to render the gallery.
 
 <table>
   <tr>
