@@ -119,8 +119,7 @@ async function loadRoutes() {
   loadingRoutes.value = true
   error.value = ''
   try {
-    const page = await api.request<PagedRoutes>('/routes')
-    routes.value = page.content || []
+    routes.value = await commercial.loadRoutes()
     if (!routeId.value && routes.value.length) {
       commercial.setRouteId(routes.value[0]?.id)
     }

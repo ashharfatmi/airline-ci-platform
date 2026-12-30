@@ -1,6 +1,10 @@
 import Aura from '@primevue/themes/aura'
 
 export default defineNuxtConfig({
+  ssr: false,
+  experimental: {
+    appManifest: false
+  },
   compatibilityDate: '2025-07-01',
   devtools: { enabled: true },
   modules: ['@pinia/nuxt', '@primevue/nuxt-module'],
