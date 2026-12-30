@@ -1,5 +1,7 @@
 # Airline Commercial Intelligence Platform
 
+[![CI](https://github.com/ashharfatmi/airline-ci-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/ashharfatmi/airline-ci-platform/actions/workflows/ci.yml)
+
 An end-to-end airline commercial intelligence platform for route analytics, live scarcity pricing, fare elasticity simulation, flight inventory management, competitor capacity benchmarking, Auth0 RBAC, and grounded AI analysis.
 
 The platform is designed as a portfolio-ready demonstration of a production-style commercial intelligence workflow:
@@ -9,6 +11,81 @@ The platform is designed as a portfolio-ready demonstration of a production-styl
 3. A live ingestion/simulation process changes upcoming seat inventory and streams scarcity updates over SSE.
 4. Revenue managers can run fare simulations, reset inventory, replace configured competitor capacity, and update benchmark baselines.
 5. The **Ask AI Analyst Co-Pilot** retrieves deterministic PostgreSQL grounding, calls Google Gemini, and falls back to a rule-based diagnostic if Gemini is unavailable.
+
+## Live Cloud Deployment
+
+The production-style cloud topology uses **Neon PostgreSQL**, **Render**, and **Vercel**:
+
+| Layer | Provider | Deployment |
+|---|---|---|
+| PostgreSQL database | Neon | Serverless PostgreSQL database with SSL enabled |
+| Spring Boot API + SSE | Render | Docker deployment from `backend/Dockerfile` |
+| Nuxt SPA | Vercel | Nuxt production build from `frontend/` |
+| Authentication | Auth0 | SPA application + API audience/roles configuration |
+
+### Neon PostgreSQL
+
+1. Create a Neon project/database.
+2. Copy the Neon connection string and use an SSL JDBC URL:
+
+```text
+jdbc:postgresql://<neon-host>/<database>?sslmode=require
+```
+
+3. Set the Render backend environment variables:
+
+```text
+SPRING_DATASOURCE_URL=jdbc:postgresql://<neon-host>/<database>?sslmode=require
+SPRING_DATASOURCE_USERNAME=<neon-user>
+SPRING_DATASOURCE_PASSWORD=<neon-password>
+```
+
+Flyway runs the repository migrations automatically, including V6 performance indexes.
+
+### Render Backend
+
+1. Create a Render Web Service from this repository.
+2. Set the service root directory to `backend`.
+3. Use the Docker runtime and `backend/Dockerfile`.
+4. Render supplies the dynamic `PORT` environment variable; `server.port: ${PORT:${SERVER_PORT:8080}}` binds to it automatically.
+5. Configure Auth0, Gemini, and datasource variables on Render.
+6. Set the frontend origin to a comma-separated list when both local and deployed frontends are allowed:
+
+```text
+AUTH0_FRONTEND_ORIGIN=http://localhost:3000,https://<your-vercel-project>.vercel.app
+```
+
+The backend CORS configuration splits comma-separated origins and trims whitespace.
+
+### Vercel Frontend
+
+1. Import this repository into Vercel.
+2. Set the project root directory to `frontend`.
+3. Configure the Nuxt/Vercel build.
+4. Set:
+
+```text
+NUXT_PUBLIC_API_BASE=https://<your-render-service>.onrender.com/api/v1
+NUXT_PUBLIC_AUTH0_DOMAIN=<tenant>.auth0.com
+NUXT_PUBLIC_AUTH0_CLIENT_ID=<spa-client-id>
+NUXT_PUBLIC_AUTH0_AUDIENCE=<auth0-api-audience>
+NUXT_PUBLIC_AUTH0_ROLES_CLAIM=https://airline-ci.example.com/roles
+NUXT_PUBLIC_AUTH0_REDIRECT_URI=https://<your-vercel-project>.vercel.app/callback
+```
+
+5. Add the deployed Vercel callback URL, logout URL, and web origin to the Auth0 SPA application.
+6. Add the deployed Vercel URL to `AUTH0_FRONTEND_ORIGIN` on Render.
+
+### Live URLs
+
+Replace these placeholders with the deployed URLs:
+
+| Service | URL |
+|---|---|
+| Frontend (Vercel) | `https://<your-vercel-project>.vercel.app` |
+| Backend API (Render) | `https://<your-render-service>.onrender.com/api/v1` |
+| Backend health | `https://<your-render-service>.onrender.com/actuator/health` |
+| Database (Neon) | Neon project dashboard / SSL connection string |
 
 ## Project Overview & Key Capabilities
 

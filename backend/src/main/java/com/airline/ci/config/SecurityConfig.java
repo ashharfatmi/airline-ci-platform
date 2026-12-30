@@ -18,6 +18,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
+import java.util.Arrays;
+import java.util.Objects;
 
 @Configuration
 @EnableMethodSecurity
@@ -25,7 +27,12 @@ import java.util.List;
 public class SecurityConfig {
     @Value("${app.auth0-audience}") private String audience;
     @Value("${app.auth0-roles-claim}") private String rolesClaim;
-    @Value("${app.frontend-origin}") private String frontendOrigin;
+    private final String frontendOrigin;
+
+    public SecurityConfig(@Value("${app.frontend-origin}") String frontendOrigin) {
+        this.frontendOrigin = Objects.requireNonNull(frontendOrigin,
+                "app.frontend-origin must be configured");
+    }
 
     @Bean
     JwtDecoder jwtDecoder(@Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}") String issuer) {
@@ -55,7 +62,14 @@ public class SecurityConfig {
     @Bean
     CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration cors = new CorsConfiguration();
-        cors.setAllowedOrigins(List.of(frontendOrigin));
+        String configuredOrigin = frontendOrigin;
+        if (configuredOrigin == null) {
+            throw new IllegalStateException("app.frontend-origin must be configured");
+        }
+        cors.setAllowedOrigins(Arrays.stream(configuredOrigin.split(","))
+            .map(String::trim)
+            .filter(origin -> !origin.isEmpty())
+            .toList());
         cors.setAllowedMethods(List.of("GET","POST","PUT","PATCH","DELETE","OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization","Content-Type","Accept","X-Correlation-ID"));
         cors.setAllowCredentials(true);
