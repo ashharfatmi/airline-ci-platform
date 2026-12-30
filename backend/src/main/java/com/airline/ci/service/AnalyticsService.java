@@ -4,6 +4,7 @@ import com.airline.ci.domain.*;
 import com.airline.ci.dto.Dtos.*;
 import com.airline.ci.repository.*;
 import org.springframework.data.domain.*;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,7 @@ public class AnalyticsService {
                             FlightScheduleRepository schedules){
         this.routes=routes;this.metrics=metrics;this.fares=fares;this.schedules=schedules;
     }
+    @Cacheable(cacheNames="routes", condition="#activeOnly")
     public Page<RouteDto> routes(boolean activeOnly,@NonNull Pageable pageable){
         Page<Route> page=activeOnly?routes.findByActiveTrue(pageable):routes.findAll(pageable);
         return page.map(r->new RouteDto(r.getId(),r.getOriginIata(),r.getDestinationIata(),r.isActive()));

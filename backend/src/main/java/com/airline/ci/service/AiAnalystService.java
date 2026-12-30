@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -52,6 +53,9 @@ public class AiAnalystService {
         this.restClient = restClientBuilder.requestFactory(factory).build();
     }
 
+    @Cacheable(cacheNames="aiInsights",
+            key="#request.routeId() + ':' + #request.from() + ':' + #request.to() + ':' + (#request.prompt() == null ? '' : #request.prompt().trim())",
+            condition="#request != null", unless="#result.fallbackUsed()")
     public AiAnalyzeResponse analyze(AiAnalyzeRequest request) {
         if (request == null || request.routeId() == null || request.from() == null || request.to() == null
                 || request.to().isBefore(request.from())) {
