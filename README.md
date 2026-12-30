@@ -156,17 +156,17 @@ flowchart LR
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/dashboard-overview.png" alt="Commercial Dashboard and Live Scarcity Pricing" width="100%">
+      <img src="docs/screenshots/dashboard-overview_1.png" alt="Commercial Dashboard and Live Scarcity Pricing" width="100%">
       <br><strong>Commercial Dashboard & Live Scarcity Pricing</strong>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/fare-simulator.png" alt="Elasticity and Fuel Fare Simulator" width="100%">
+      <img src="docs/screenshots/fare-simulator_1.png" alt="Elasticity and Fuel Fare Simulator" width="100%">
       <br><strong>Elasticity & Fuel Fare Simulator</strong>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/competitor-benchmarks.png" alt="Corridor Competitor Benchmarks" width="100%">
+      <img src="docs/screenshots/competitor-benchmarks_1.png" alt="Corridor Competitor Benchmarks" width="100%">
       <br><strong>Corridor Competitor Benchmarks</strong>
     </td>
     <td align="center" width="50%">
