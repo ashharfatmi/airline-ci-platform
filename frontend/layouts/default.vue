@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const auth = useAuthStore()
+const commercial = useCommercialStore()
 const route = useRoute()
 const nav = [
     { label: 'Overview', icon: 'pi pi-chart-line', to: '/dashboard' },
@@ -46,6 +47,10 @@ onMounted(() => auth.initialize())
                 </ClientOnly>
             </header>
             <main class="content">
+                <Message v-if="commercial.wakingUpBackend" severity="info" :closable="false"
+                    class="wake-banner">
+                    Waking up cloud API server on Render (~30s on free tier)... retrying automatically.
+                </Message>
                 <slot />
             </main>
         </div>

@@ -162,6 +162,10 @@ body {
     padding: 22px 28px 32px
 }
 
+.wake-banner {
+    margin-bottom: 16px
+}
+
 .filterbar {
     background: white;
     border: 1px solid var(--line);

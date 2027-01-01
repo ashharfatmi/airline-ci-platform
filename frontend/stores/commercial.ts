@@ -14,6 +14,7 @@ export const useCommercialStore = defineStore("commercial", () => {
   const routeId = ref<number>();
   const routes = ref<CommercialRoute[]>([]);
   const routesLoaded = ref(false);
+  const wakingUpBackend = ref(false);
   let routeLoadPromise: Promise<CommercialRoute[]> | null = null;
   const dateRange = reactive({
     from: "2026-01-01",
@@ -42,9 +43,14 @@ export const useCommercialStore = defineStore("commercial", () => {
           const page = await api.request<PagedRoutes>("/routes");
           routes.value = page.content || [];
           routesLoaded.value = true;
+          wakingUpBackend.value = false;
           return routes.value;
         } catch (err) {
-          if (attempt === maxAttempts) throw err;
+          if (attempt === maxAttempts) {
+            wakingUpBackend.value = false;
+            throw err;
+          }
+          if (attempt === 1) wakingUpBackend.value = true;
           await new Promise((resolve) => setTimeout(resolve, 3500));
         }
       }
@@ -61,6 +67,7 @@ export const useCommercialStore = defineStore("commercial", () => {
     routeId,
     routes,
     routesLoaded,
+    wakingUpBackend,
     selectedRouteId,
     dateRange,
     setRouteId,
