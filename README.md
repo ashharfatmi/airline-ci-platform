@@ -26,6 +26,18 @@ The live production deployment runs on **Vercel**, **Render**, and **Neon Postgr
 
 > **Free-Tier Cold Start Note:** The backend runs on Render's free tier and spins down after 15 minutes of inactivity. Please allow ~30–40 seconds on the first request after a pause for the container to wake up.
 
+### Portfolio Demo Accounts
+
+Use either pre-configured Auth0 account on the live login screen (`https://airline-ci-platform.vercel.app`) to explore Role-Based Access Control (RBAC):
+
+| Role | Email | Password | Permissions |
+| :--- | :--- | :--- | :--- |
+| **Revenue Manager** (`ROLE_REVENUE_MANAGER`) | `manager.demo@airline-ci.app` | `DemoManager@2026` | Full read/write access (apply fare adjustments, reset/update seat inventory, configure competitor benchmarks, and run Gemini AI Analyst briefings) |
+| **Commercial Analyst** (`ROLE_ANALYST`) | `analyst.demo@airline-ci.app` | `DemoAnalyst@2026` | Read-only commercial analytics, fare elasticity simulation previews, and Gemini AI Analyst briefings |
+
+> **Free-Tier Cold Start Note:** The backend runs on Render's free tier and spins down after 15 minutes of inactivity. If the server is asleep on first login, the dashboard displays an automatic wake-up banner and retries for ~30–40 seconds until the container is ready.
+
+
 ### Deployment Architecture & Configuration
 
 #### 1. Neon PostgreSQL
