@@ -36,6 +36,10 @@ export const useCommercialStore = defineStore("commercial", () => {
     if (!force && routesLoaded.value) return routes.value;
     if (!force && routeLoadPromise) return routeLoadPromise;
 
+    const wakeTimer = setTimeout(() => {
+      wakingUpBackend.value = true;
+    }, 2500);
+
     const loadPromise = (async () => {
       const maxAttempts = 5;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -43,19 +47,17 @@ export const useCommercialStore = defineStore("commercial", () => {
           const page = await api.request<PagedRoutes>("/routes");
           routes.value = page.content || [];
           routesLoaded.value = true;
-          wakingUpBackend.value = false;
           return routes.value;
         } catch (err) {
-          if (attempt === maxAttempts) {
-            wakingUpBackend.value = false;
-            throw err;
-          }
-          if (attempt === 1) wakingUpBackend.value = true;
+          if (attempt === maxAttempts) throw err;
+          wakingUpBackend.value = true;
           await new Promise((resolve) => setTimeout(resolve, 3500));
         }
       }
       return routes.value;
     })().finally(() => {
+      clearTimeout(wakeTimer);
+      wakingUpBackend.value = false;
       if (routeLoadPromise === loadPromise) routeLoadPromise = null;
     });
 
