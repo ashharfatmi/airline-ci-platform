@@ -3,6 +3,7 @@ definePageMeta({ middleware: 'auth' })
 
 import { useAuthStore } from '~/stores/auth'
 import { useCommercialStore } from '~/stores/commercial'
+import { downloadCsv } from '~/utils/exportCsv'
 
 interface RouteRow { id: number; origin: string; destination: string; active: boolean }
 interface LoadFactorRow { periodStart: string; seats: number; passengers: number; loadFactor: number | null }
@@ -11,6 +12,9 @@ interface LoadFactorResponse {
     rows: LoadFactorRow[]
 }
 interface PagedRoutes { content: RouteRow[] }
+interface LatestFare {
+    observation?: { averageFare?: number | null }
+}
 interface FlightSchedule {
     id: number
     routeId: number
@@ -114,6 +118,9 @@ const totalOpenSeats = computed(() =>
         0,
     ),
 )
+const selectedRoute = computed(() =>
+    routes.value.find((route: RouteRow) => route.id === routeId.value)
+)
 
 function formatUtc(value: string): string {
     const date = new Date(value)
@@ -125,6 +132,34 @@ function formatBlockDuration(minutes: number): string {
     const hours = Math.floor(minutes / 60)
     const remainingMinutes = minutes % 60
     return `${hours}h ${remainingMinutes.toString().padStart(2, '0')}m`
+}
+
+async function exportFlightCsv(): Promise<void> {
+    if (!routeId.value || !selectedRoute.value || !schedules.value.length) return
+
+    const latest = await api.request<LatestFare>(`/routes/${routeId.value}/fare-yield/latest?cabin=ECONOMY`)
+    const dynamicFare = latest.observation?.averageFare ?? ''
+    const totalSeats = 180
+    const rows = schedules.value.map((schedule: FlightSchedule) => {
+        const loadFactor = totalSeats > 0
+            ? ((totalSeats - schedule.seatsAvailable) / totalSeats * 100).toFixed(2)
+            : ''
+        return [
+            schedule.flightNumber,
+            formatUtc(schedule.departureUtc),
+            totalSeats,
+            schedule.seatsAvailable,
+            loadFactor,
+            dynamicFare
+        ]
+    })
+    const origin = selectedRoute.value.origin
+    const destination = selectedRoute.value.destination
+    downloadCsv(
+        `${origin}-${destination}-${from.value}-to-${to.value}.csv`,
+        ['Flight Number', 'Departure UTC', 'Total Seats', 'Available Seats', 'Load Factor %', 'Dynamic Fare'],
+        rows,
+    )
 }
 
 function inventorySeverity(status: FlightSchedule['inventoryStatus']): 'danger' | 'warn' | 'success' {
@@ -274,6 +309,11 @@ onBeforeUnmount(() => streamController?.abort())
                             style="display:flex;justify-content:flex-end;margin-bottom:.75rem">
                             <Button label="Restock Inventory" icon="pi pi-refresh" severity="secondary"
                                 :loading="scheduleLoading" @click="restockInventory" />
+                        </div>
+                        <div class="schedule-actions"
+                            style="display:flex;justify-content:flex-end;margin-bottom:.75rem">
+                            <Button label="Export CSV" icon="pi pi-download" severity="secondary" outlined
+                                :disabled="!schedules.length || !selectedRoute" @click="exportFlightCsv" />
                         </div>
                         <div class="schedule-kpis">
                             <article>

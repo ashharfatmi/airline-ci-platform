@@ -50,6 +50,11 @@ interface MetricRow {
   value: string
 }
 
+interface CarrierRow {
+  carrier: string
+  seats: number
+}
+
 const api = useApi()
 const commercial = useCommercialStore()
 const routes = ref<RouteRow[]>([])
@@ -115,6 +120,19 @@ const metricsJson = computed(() =>
   groundedMetrics.value ? JSON.stringify(groundedMetrics.value, null, 2) : ''
 )
 
+const carrierRows = computed<CarrierRow[]>(() => {
+  const metrics = groundedMetrics.value
+  if (!metrics || typeof metrics !== 'object') return []
+  const competitorCapacity = (metrics as Record<string, unknown>).competitorCapacity
+  if (!competitorCapacity || typeof competitorCapacity !== 'object') return []
+  const byCarrier = (competitorCapacity as Record<string, unknown>).byCarrier
+  if (!byCarrier || typeof byCarrier !== 'object') return []
+  return Object.entries(byCarrier as Record<string, unknown>).map(([carrier, seats]) => ({
+    carrier,
+    seats: typeof seats === 'number' ? seats : Number(seats) || 0
+  }))
+})
+
 async function loadRoutes() {
   loadingRoutes.value = true
   error.value = ''
@@ -138,6 +156,10 @@ async function analyze() {
   if (!routeId.value || !prompt.value.trim()) {
     error.value = !routeId.value ? 'Select a route before analyzing.' : 'Enter a prompt before analyzing.'
     return
+  }
+
+  function exportPdfBriefing(): void {
+    window.print()
   }
 
   analyzing.value = true
@@ -204,7 +226,13 @@ onMounted(loadRoutes)
       </Card>
 
       <Card class="briefing-card">
-        <template #title>Executive briefing</template>
+        <template #title>
+          <div class="briefing-title">
+            <span>Executive briefing</span>
+            <Button label="Export PDF Briefing" icon="pi pi-file-pdf" severity="secondary" outlined
+              :disabled="!response" @click="exportPdfBriefing" />
+          </div>
+        </template>
         <template #subtitle>
           <Tag v-if="response" :value="modelTag" :severity="modelTag === 'Deterministic Fallback' ? 'warn' : 'info'" />
           <span v-else>AI response will appear here</span>
@@ -244,6 +272,39 @@ onMounted(loadRoutes)
           </AccordionPanel>
       </Accordion>
     </Panel>
+
+    <section class="print-report">
+      <header class="print-report-header">
+        <span class="eyebrow">Executive Commercial Briefing</span>
+        <h1>{{ selectedRoute ? `${selectedRoute.origin} → ${selectedRoute.destination}` : 'Selected route' }}</h1>
+        <p>{{ commercial.dateRange.from }} to {{ commercial.dateRange.to }}</p>
+      </header>
+
+      <section class="print-kpis">
+        <article v-for="row in metricsRows" :key="row.key">
+          <span>{{ row.key }}</span>
+          <strong>{{ row.value }}</strong>
+        </article>
+      </section>
+
+      <section class="print-carriers">
+        <h2>Carrier Capacity</h2>
+        <table>
+          <thead><tr><th>Carrier</th><th>Seats</th></tr></thead>
+          <tbody>
+            <tr v-for="row in carrierRows" :key="row.carrier">
+              <td>{{ row.carrier }}</td><td>{{ row.seats.toLocaleString() }}</td>
+            </tr>
+            <tr v-if="!carrierRows.length"><td colspan="2">No carrier breakdown available.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="print-narrative">
+        <h2>Gemini AI Briefing</h2>
+        <div>{{ briefing || 'No briefing narrative available.' }}</div>
+      </section>
+    </section>
   </div>
 </template>
 
@@ -260,6 +321,8 @@ onMounted(loadRoutes)
 .prompt-field { margin-bottom:1rem; }
 .spinner-row { display:flex; align-items:center; gap:.65rem; margin-top:.75rem; color:#667085; font-size:.85rem; }
 .briefing { white-space:pre-wrap; line-height:1.65; font-size:.94rem; }
+.briefing-title { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+.print-report { display:none; }
 .analyst-empty { min-height:250px; }
 .metrics-panel { margin-top:1rem; }
 .metrics-json { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; background:#101828; color:#dfe5ef; padding:1rem; border-radius:8px; font-size:.82rem; }
@@ -267,5 +330,31 @@ onMounted(loadRoutes)
 @media (max-width: 900px) {
   .analyst-grid { grid-template-columns:1fr; }
   .context-summary { width:100%; margin-left:0; flex-wrap:wrap; }
+}
+
+@media print {
+  .analyst-filterbar,
+  .analyst-grid,
+  .metrics-panel,
+  .p-button,
+  .quick-prompts,
+  .prompt-card,
+  .briefing-card {
+    display:none !important;
+  }
+  .print-report { display:block !important; color:#172033; }
+  .print-report-header { border-bottom:2px solid #172033; padding-bottom:.75rem; margin-bottom:1rem; }
+  .print-report-header h1 { margin:.35rem 0; font-size:24px; }
+  .print-report-header p { margin:0; color:#667085; }
+  .print-kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:.5rem; margin-bottom:1rem; }
+  .print-kpis article { border:1px solid #d0d5dd; padding:.55rem; break-inside:avoid; }
+  .print-kpis span,.print-kpis strong { display:block; }
+  .print-kpis span { color:#667085; font-size:10px; text-transform:uppercase; }
+  .print-kpis strong { margin-top:.25rem; font-size:12px; overflow-wrap:anywhere; }
+  .print-carriers,.print-narrative { margin-top:1rem; break-inside:avoid; }
+  .print-carriers h2,.print-narrative h2 { font-size:16px; margin-bottom:.5rem; }
+  .print-carriers table { width:100%; border-collapse:collapse; font-size:12px; }
+  .print-carriers th,.print-carriers td { border:1px solid #d0d5dd; padding:.35rem .5rem; text-align:left; }
+  .print-narrative div { white-space:pre-wrap; line-height:1.55; font-size:12px; }
 }
 </style>

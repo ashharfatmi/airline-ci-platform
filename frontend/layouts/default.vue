@@ -56,3 +56,22 @@ onMounted(() => auth.initialize())
         </div>
     </div>
 </template>
+
+<style>
+@media print {
+    .sidebar,
+    .topbar,
+    .wake-banner {
+        display: none !important;
+    }
+    .app-shell {
+        display: block;
+    }
+    .main {
+        width: 100%;
+    }
+    .content {
+        padding: 0;
+    }
+}
+</style>
